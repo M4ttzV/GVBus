@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <style>
+        html, body, canvas {
+          margin: 0;
+          padding: 0;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          background: #e5e3df;
+          touch-action: none;
+        }
+    </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+    let TILE_URL = "";
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    let W = 0, H = 0, dpr = window.devicePixelRatio || 1;
+    let centerLat = -20.3297, centerLon = -40.2925, zoom = 15;
+    let userLat = null, userLon = null;
+    let stops = [], buses = [], selectedId = -1, fetchTimer = null;
+    const tileCache = {};
+
+    function initMap(tileTemplate, lat, lon, z, initialId) {
+      TILE_URL = tileTemplate;
+      centerLat = lat;
+      centerLon = lon;
+      zoom = z;
+      selectedId = initialId;
+      resize();
+      scheduleStopsQuery();
+    }
+
+    function resize() {
+      W = window.innerWidth || document.documentElement.clientWidth;
+      H = window.innerHeight || document.documentElement.clientHeight;
+      if (W <= 0 || H <= 0) {
+        requestAnimationFrame(resize);
+        return;
+      }
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+    window.addEventListener('resize', resize);
+
+    function lon2x(lon, z) { return (lon + 180) / 360 * Math.pow(2, z); }
+    function lat2y(lat, z) {
+      const r = lat * Math.PI / 180;
+      return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z);
+    }
+    function x2lon(x, z) { return x / Math.pow(2, z) * 360 - 180; }
+    function y2lat(y, z) {
+      const n = Math.PI - 2 * Math.PI * y / Math.pow(2, z);
+      return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+    }
+
+    function getTile(z, x, y) {
+      if (!TILE_URL) return null;
+      const maxT = Math.pow(2, z);
+      if (y < 0 || y >= maxT) return null;
+      const wx = ((x % maxT) + maxT) % maxT;
+      const key = z + '/' + wx + '/' + y;
+      if (!tileCache[key]) {
+        const img = new Image();
+        img.onload = () => draw();
+        img.src = TILE_URL.replace('{z}', z).replace('{x}', wx).replace('{y}', y);
+        tileCache[key] = img;
+      }
+      return tileCache[key];
+    }
+
+    function draw() {
+      if (W <= 0 || H <= 0 || !TILE_URL) return;
+      ctx.clearRect(0, 0, W, H);
+      const cx = lon2x(centerLon, zoom);
+      const cy = lat2y(centerLat, zoom);
+      const ts = 256;
+
+      for (let tx = Math.floor(cx - W / (2 * ts)); tx <= Math.floor(cx + W / (2 * ts)); tx++) {
+        for (let ty = Math.floor(cy - H / (2 * ts)); ty <= Math.floor(cy + H / (2 * ts)); ty++) {
+          const sx = W / 2 + (tx - cx) * ts;
+          const sy = H / 2 + (ty - cy) * ts;
+          const img = getTile(zoom, tx, ty);
+          if (img && img.complete && img.naturalWidth > 0) {
+            ctx.drawImage(img, sx, sy, ts, ts);
+          } else {
+            ctx.fillStyle = '#eceae4';
+            ctx.fillRect(sx, sy, ts, ts);
+          }
+        }
+      }
+
+      if (userLat !== null && userLon !== null) {
+        const ux = W / 2 + (lon2x(userLon, zoom) - cx) * ts;
+        const uy = H / 2 + (lat2y(userLat, zoom) - cy) * ts;
+        ctx.beginPath();
+        ctx.arc(ux, uy, 14, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(26, 115, 232, 0.22)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(ux, uy, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#1a73e8';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+      }
+
+      for (const s of stops) {
+        const sx = W / 2 + (lon2x(s.lon, zoom) - cx) * ts;
+        const sy = H / 2 + (lat2y(s.lat, zoom) - cy) * ts;
+        s._sx = sx;
+        s._sy = sy;
+        const isSel = s.id === selectedId;
+        ctx.beginPath();
+        ctx.arc(sx, sy, isSel ? 13 : 10, 0, Math.PI * 2);
+        ctx.fillStyle = isSel ? '#d93025' : '#0b57d0';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      }
+
+      for (const b of buses) {
+        const bx = W / 2 + (lon2x(b.lon, zoom) - cx) * ts;
+        const by = H / 2 + (lat2y(b.lat, zoom) - cy) * ts;
+        ctx.fillStyle = '#188038';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(bx - 17, by - 10, 34, 20, 6);
+        } else {
+          ctx.rect(bx - 17, by - 10, 34, 20);
+        }
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.linha || 'BUS', bx, by);
+      }
+    }
+
+    function scheduleStopsQuery() {
+      clearTimeout(fetchTimer);
+      fetchTimer = setTimeout(() => {
+        if (zoom < 14 || W <= 0) return;
+        const cx = lon2x(centerLon, zoom);
+        const cy = lat2y(centerLat, zoom);
+        if (window.AndroidMap) {
+          AndroidMap.onViewportChanged(
+            x2lon(cx - W / 512, zoom),
+            y2lat(cy + H / 512, zoom),
+            x2lon(cx + W / 512, zoom),
+            y2lat(cy - H / 512, zoom)
+          );
+        }
+      }, 450);
+    }
+
+    function updateStops(arr) {
+      stops = arr || [];
+      draw();
+    }
+
+    function updateBuses(arr) {
+      buses = arr || [];
+      draw();
+    }
+
+    function setCenterAndUser(lat, lon, z) {
+      centerLat = lat;
+      centerLon = lon;
+      userLat = lat;
+      userLon = lon;
+      if (z) zoom = z;
+      draw();
+      scheduleStopsQuery();
+    }
+
+    function focusStop(id, lat, lon) {
+      selectedId = id;
+      centerLat = lat;
+      centerLon = lon;
+      zoom = 17;
+      draw();
+      scheduleStopsQuery();
+    }
+
+    let dragging = false, moved = false, lastX = 0, lastY = 0, pinchDist = 0;
+
+    canvas.addEventListener('touchstart', e => {
+      if (e.touches.length === 2) {
+        dragging = false;
+        pinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', e => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        dragging = false;
+        const d = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (pinchDist > 0 && Math.abs(d - pinchDist) > 35) {
+          zoom = Math.max(11, Math.min(18, zoom + (d > pinchDist ? 1 : -1)));
+          pinchDist = d;
+          draw();
+          scheduleStopsQuery();
+        }
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', () => {
+      pinchDist = 0;
+    });
+
+    canvas.addEventListener('pointerdown', e => {
+      if (pinchDist > 0) return;
+      dragging = true;
+      moved = false;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      if (!dragging || pinchDist > 0) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      centerLon = x2lon(lon2x(centerLon, zoom) - dx / 256, zoom);
+      centerLat = y2lat(lat2y(centerLat, zoom) - dy / 256, zoom);
+      draw();
+    });
+
+    canvas.addEventListener('pointerup', e => {
+      dragging = false;
+      if (!moved) {
+        for (let i = stops.length - 1; i >= 0; i--) {
+          const s = stops[i];
+          if (Math.hypot(e.clientX - (s._sx || -999), e.clientY - (s._sy || -999)) <= 22) {
+            selectedId = s.id;
+            draw();
+            if (window.AndroidMap) AndroidMap.onStopClicked(s.id);
+            return;
+          }
+        }
+      } else {
+        scheduleStopsQuery();
+      }
+    });
+</script>
+</body>
+</html>

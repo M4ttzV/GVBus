@@ -1,0 +1,5 @@
+{
+  "transcol_base": "https://gvbus-previsao.geocontrol.com.br/pontual-previsao",
+  "ceturb_linhas": "https://api.onibus.ceturb.es.gov.br/api/ConsultaLinha?Tipo_Linha=",
+  "ceturb_horarios": "https://api.onibus.ceturb.es.gov.br/api/BuscaHorarios/"
+}

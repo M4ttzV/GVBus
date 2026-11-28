@@ -1,0 +1,11 @@
+{
+  "pontos_recarga_url": "https://gvbus.org.br/pontos-de-recarga/",
+  "recargas": [
+    { "nome": "GVBus Pay", "url": "https://geocontrol.com.br/gvbuspay/android" },
+    { "nome": "RecargaPay", "url": "https://geocontrol.com.br/recargapay/android" },
+    { "nome": "PicPay", "url": "https://geocontrol.com.br/picpay/android" },
+    { "nome": "KIM Recarga", "url": "https://geocontrol.com.br/kimrecarga/android" },
+    { "nome": "Banestes", "url": "https://geocontrol.com.br/banestes/android" },
+    { "nome": "CartãoGV", "url": "https://geocontrol.com.br/cartaogv/android" }
+  ]
+}
