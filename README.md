@@ -15,6 +15,20 @@ Built with **Kotlin**, it focuses on simplicity, straightforward navigation, and
 * **Clean Interface:** Straightforward navigation designed for everyday commuting.
 * **Privacy-First & Ad-Free:** Zero advertisements, zero trackers, and 100% open-source code.
 
+## Screenshots
+
+### Dark Mode
+<p align="center">
+  <img src="screenshots/Screenshot_20261129-192802-portrait.png" width="230" alt="Dark Mode Portrait" />
+  <img src="screenshots/Screenshot_20261129-192802-landscape.png" width="520" alt="Dark Mode Landscape" />
+</p>
+
+### Light Mode
+<p align="center">
+  <img src="screenshots/Screenshot_20261129-192809-portrait.png" width="230" alt="Light Mode Portrait" />
+  <img src="screenshots/Screenshot_20261129-192809-landscape.png" width="520" alt="Light Mode Landscape" />
+</p>
+
 ## Installation
 
 1. Go to the [**Releases**](../../releases) page of this repository.
