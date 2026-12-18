@@ -1,0 +1,11 @@
+GVBus is an open source app for bus riders in the Greater Vitoria metropolitan area, Espirito Santo, Brazil.
+
+See lines, stops, schedules and routes in a clean and fast interface. Find your line, check the next departures and plan your trip without ads or tracking.
+
+Features:
+- Bus lines and stops for Grande Vitoria
+- Schedules and itineraries
+- Fast search
+- Open source, no ads, no trackers
+
+Built with Kotlin. Source code available on GitHub.
